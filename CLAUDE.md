@@ -21,8 +21,10 @@ haya entrado. Por eso se publica **un solo instalador**, el de PRD.
 > ⚠️ Agnóstico del ambiente **no** quiere decir que acepte cualquier servidor.
 > `HostsPermitidos` (en `internal/uri/parse.go`) es la lista de hosts a los
 > que el programa le obedece, **escritos completos y comparados exactos**: los
-> cuatro backends (`gdi-backend-dev`, `demo-backend-prd`, `aries-backend-prd`,
-> `arg-backend-prd`, todos `.fly.dev`), `enlace.gdilatam.com` y local. Existe
+> cuatro enlaces de los ambientes (`enlace-dev`, `enlace-aries`, `enlace-arg` y
+> `enlace-demo`, todos `.gdilatam.com`) y local. Desde la 1.8.2 (GDI-918A) no
+> queda ningún `.fly.dev`: Fly está apagado (D-195A) y un nombre borrado lo puede
+> registrar cualquiera; `TestLaListaNoTieneHostsDeFly` falla si vuelve uno. Existe
 > porque, una vez instalado, **cualquier página que el funcionario abra puede
 > lanzar un `gdifirma://`** — y las URLs del servidor viajan dentro del link.
 > Sin la lista, un link ajeno lograba que el token firmara documentos que el

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const servlet = "https%3A%2F%2Fgdi-backend-dev.fly.dev%2Fdigital-signature%2Fstorage"
+const servlet = "https%3A%2F%2Fenlace-dev.gdilatam.com%2Fdigital-signature%2Fstorage"
 
 func uriSign() string {
 	return "gdifirma://sign?ver=1_0&fileid=DATAABC&rtservlet=" + servlet +
@@ -126,13 +126,8 @@ func TestSoloSeLeObedeceALosServidoresPropios(t *testing.T) {
 
 	// Los hosts reales de los cuatro ambientes, escritos completos.
 	permitidos := []string{
-		"https://gdi-backend-dev.fly.dev",
-		"https://demo-backend-prd.fly.dev",
-		"https://aries-backend-prd.fly.dev",
-		"https://arg-backend-prd.fly.dev",
-
-		// GDI-535: el dominio propio de cada ambiente. Es a donde va todo
-		// cuando los cuatro backends dejen de armar el enlace con su fly.dev.
+		// GDI-535: el dominio propio de cada ambiente. Desde GDI-918A (1.8.2)
+		// son los únicos de la nube: los *.fly.dev salieron de la lista.
 		"https://enlace-dev.gdilatam.com",
 		"https://enlace-aries.gdilatam.com",
 		"https://enlace-arg.gdilatam.com",
@@ -160,6 +155,14 @@ func TestSoloSeLeObedeceALosServidoresPropios(t *testing.T) {
 		"https://firma-muni.fly.dev",
 		"https://gdi-backend-dev.attacker.fly.dev",
 		"https://cualquiera.fly.dev",
+
+		// GDI-918A: los cuatro backends viejos de Fly. Estuvieron permitidos
+		// hasta la 1.8.1; Fly se da de baja y un nombre borrado lo registra
+		// cualquiera, con TLS válido.
+		"https://gdi-backend-dev.fly.dev",
+		"https://demo-backend-prd.fly.dev",
+		"https://aries-backend-prd.fly.dev",
+		"https://arg-backend-prd.fly.dev",
 
 		// Un host propio pero que NO está en la lista tampoco pasa: la política
 		// es host completo, no "termina con gdilatam.com".
@@ -194,6 +197,17 @@ func TestLaListaNoTieneSufijos(t *testing.T) {
 		}
 		if strings.Contains(h, "*") {
 			t.Errorf("HostsPermitidos tiene un wildcard (%q)", h)
+		}
+	}
+}
+
+// GDI-918A: ningún host de hosting compartido en la lista, ni siquiera escrito
+// completo. Un nombre *.fly.dev que se borra lo puede registrar otro, con TLS
+// válido, y el Firmador instalado le obedecería.
+func TestLaListaNoTieneHostsDeFly(t *testing.T) {
+	for _, h := range HostsPermitidos {
+		if strings.HasSuffix(strings.ToLower(h), ".fly.dev") {
+			t.Errorf("HostsPermitidos tiene un host de Fly (%q): Fly se dio de baja (GDI-918A)", h)
 		}
 	}
 }
