@@ -19,13 +19,10 @@ funcionario instala una vez y firma contra DEV, HML o PRD según desde dónde
 haya entrado. Por eso se publica **un solo instalador**, el de PRD.
 
 > ⚠️ Agnóstico del ambiente **no** quiere decir que acepte cualquier servidor.
-> `HostsPermitidos` (en `internal/uri/parse.go`) es la lista de hosts a los
-> que el programa le obedece, **escritos completos y comparados exactos**: los
-> cuatro backends (`gdi-backend-dev`, `demo-backend-prd`, `aries-backend-prd`,
-> `arg-backend-prd`, todos `.fly.dev`), `enlace.gdilatam.com` y local. (Los
-> cuatro `.fly.dev` siguen en la lista aunque Fly está apagado, de respaldo,
-> desde el 11/11/2026 (D-195A): hoy los ambientes corren en las VMs de Oracle.
-> Sacarlos es un cambio de código y va en otra card.) Existe
+> En `internal/uri/parse.go` está a quién le obedece: **cualquier subdominio de
+> `gdilatam.com` y de `gdi.lat`** (`DominiosPropios`, GDI-1353D), la propia PC
+> (`HostsPermitidos`) y el servidor cargado al instalar. El dominio pelado no
+> pasa. Tampoco se siguen redirecciones a otro servidor. Existe
 > porque, una vez instalado, **cualquier página que el funcionario abra puede
 > lanzar un `gdifirma://`** — y las URLs del servidor viajan dentro del link.
 > Sin la lista, un link ajeno lograba que el token firmara documentos que el
@@ -39,10 +36,12 @@ haya entrado. Por eso se publica **un solo instalador**, el de PRD.
 > `internal/ui/dialog_windows_test.go` que lo exigen y que validan que el XAML
 > sea XML valido.
 >
-> **Nada de sufijos en esa lista** (FG-001, 04/09/2026): hasta la versión 1.4.2
-> decía `.fly.dev`, y fly.dev es hosting compartido — cualquiera publicaba
-> `lo-que-sea.fly.dev` con TLS válido y quedaba autorizado. Un test
-> (`TestLaListaNoTieneSufijos`) falla si alguien vuelve a poner uno.
+> **En `DominiosPropios` no va ningún hosting compartido** (FG-001, 04/09/2026):
+> hasta la versión 1.4.2 se aceptaba `.fly.dev`, donde cualquiera publicaba
+> `lo-que-sea.fly.dev` con TLS válido y quedaba autorizado. En los dos dominios
+> de hoy solo GDI crea nombres. Hay tests que fallan si se agrega otro. **Al dar
+> de baja un servicio, borrar también su registro DNS:** un subdominio olvidado
+> que otro pueda tomar queda autorizado para firmar.
 >
 > **Una instalación on-premise autoriza su propio servidor EN LA INSTALACIÓN**
 > (GDI-532), sin compilar nada. Desde la 1.7.0 el asistente lo **pregunta**: dos

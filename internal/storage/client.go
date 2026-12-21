@@ -46,8 +46,25 @@ func (t agregaLaVersion) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 var httpClient = &http.Client{
-	Timeout:   30 * time.Second,
-	Transport: agregaLaVersion{},
+	Timeout:       30 * time.Second,
+	Transport:     agregaLaVersion{},
+	CheckRedirect: soloElMismoServidor,
+}
+
+// soloElMismoServidor corta cualquier redirección que salga del servidor del
+// link. La lista de internal/uri controla la URL inicial, pero el cliente HTTP
+// sigue las redirecciones solo: alcanzaba con que un servidor autorizado
+// redirigiera a otro para firmar lo que mandara ese otro. Desde que se acepta
+// cualquier subdominio de GDI (GDI-1353D) hay más servidores donde podría pasar.
+func soloElMismoServidor(req *http.Request, via []*http.Request) error {
+	origen := via[0].URL
+	if req.URL.Scheme != origen.Scheme || !strings.EqualFold(req.URL.Host, origen.Host) {
+		return fmt.Errorf("el servidor %s redirige a otro (%s): no se sigue", origen.Host, req.URL.Host)
+	}
+	if len(via) >= 10 {
+		return errors.New("demasiadas redirecciones")
+	}
+	return nil
 }
 
 // Put sube datos al storage. Devuelve error si la respuesta no es "OK".

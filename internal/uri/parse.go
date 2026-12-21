@@ -72,8 +72,9 @@ func Parse(raw string) (*Params, error) {
 	return p, nil
 }
 
-// HostsPermitidos son los únicos servidores a los que este programa le obedece.
-// Se comparan contra el host, UNO POR UNO y exacto: no hay sufijos.
+// Los únicos servidores a los que este programa le obedece son de tres grupos: cualquier subdominio de los dominios de GDI
+// (DominiosPropios), los hosts exactos de esta lista (local) y los que cargó el
+// administrador al instalar (hostsDeInstalacion).
 //
 // ── Por qué existe esta lista ────────────────────────────────────────────────
 //
@@ -90,11 +91,11 @@ func Parse(raw string) (*Params, error) {
 // Que la lista sea pública no la debilita: no protege por ser secreta, protege
 // porque el programa se niega a hablar con cualquier otro.
 //
-// ── Por qué EXACTOS y no sufijos (FG-001, auditoría 04/09/2026) ──────────────
+// ── Por qué ningún hosting compartido (FG-001, auditoría 04/09/2026) ─────────
 //
-// Acá había ".fly.dev", un SUFIJO, y eso dejaba la puerta igual de abierta que
-// no tener lista: fly.dev es hosting compartido —está en la Public Suffix List
-// justamente por eso—, así que cualquiera con una cuenta gratuita publicaba
+// Acá había ".fly.dev", y eso dejaba la puerta igual de abierta que no tener
+// lista: fly.dev es hosting compartido —está en la Public Suffix List justamente
+// por eso—, así que cualquiera con una cuenta gratuita publicaba
 // su-servidor.fly.dev, con TLS válido, y quedaba autorizado. El propio repo trae
 // el molde del servidor (cmd/testserver, ~60 líneas). Un digest de 32 bytes
 // elegido por el atacante es el SHA-256 de un CMS armado sobre el PDF que él
@@ -103,58 +104,61 @@ func Parse(raw string) (*Params, error) {
 // backend no interviene, porque el backend de GDI no participa de ese ida y
 // vuelta.
 //
-// Por eso ahora se listan HOSTS COMPLETOS. Agregar un ambiente nuevo es agregar
-// una línea acá y compilar; es una molestia deliberada, y es más barata que un
-// sufijo que autoriza a medio internet.
-//
 // ── Lo que NO cambia ─────────────────────────────────────────────────────────
 //
-// El binario sigue siendo agnóstico del ambiente: DEV, HML y PRD están todos en
-// esta lista, así que un mismo MSI sigue sirviendo para los tres. Esa propiedad
-// —la razón por la que las URLs viajan en la URI en vez de estar compiladas— se
-// conserva entera.
+// El binario sigue siendo agnóstico del ambiente: un mismo MSI sirve para DEV,
+// HML y PRD.
 //
-// ⚠️ Una instalación on-premise con dominio propio queda afuera y necesita que
-// se agregue el suyo acá, en una versión nueva. Es el costo asumido: leerlo de
-// un archivo de configuración local volvería a abrir la puerta, porque quien
-// puede escribir ese archivo puede autorizarse a sí mismo.
+// Una instalación on-premise con dominio propio carga el suyo al instalar
+// (hostsDeInstalacion, GDI-532).
 var HostsPermitidos = []string{
-	// DEV — es el default de AUTOFIRMA_STORAGE_URL en el backend cuando la
-	// variable no está seteada, que es el caso de gdi-backend-dev.
-	"gdi-backend-dev.fly.dev",
-
-	// PRD — TRANSITORIOS. Están acá porque hoy los tres backends de producción
-	// arman la URI con su propio *.fly.dev: se leyó de las apps y vale
-	// https://demo-backend-prd.fly.dev/digital-signature/storage (idem ARIES;
-	// ARG no se pudo leer y va por el mismo patrón). No tienen dominio propio:
-	// `fly certs list` no devuelve ninguno para los tres.
-	//
-	// El objetivo es que PRD se sirva por *.gdilatam.com y que estas tres
-	// líneas se borren. Eso NO se puede hacer desde acá: primero hay que emitir
-	// el certificado de cada backend y cambiar su AUTOFIRMA_STORAGE_URL —
-	// borrarlas antes deja a ARIES, DEMO y ARG sin firma con token. Ver GDI-535.
-	"demo-backend-prd.fly.dev",
-	"aries-backend-prd.fly.dev",
-	"arg-backend-prd.fly.dev",
-
-	// Los dominios propios, uno por ambiente (GDI-535, 17-18/09/2026). Cada uno
-	// tiene su certificado emitido en Fly y su backend detrás; el `enlace.`
-	// sin sufijo que estaba acá en la 1.4.3 se dio de baja (DNS y certificado)
-	// porque el nombre limpio apuntando a DEV confundía.
-	//
-	// El backend sirve estos hosts RECORTADOS: solo /health y las rutas de
-	// firma; el resto da 404 (HostFilterMiddleware). Por eso el municipio puede
-	// habilitar este host en su firewall sin abrir el backend entero.
-	"enlace-dev.gdilatam.com",
-	"enlace-aries.gdilatam.com",
-	"enlace-arg.gdilatam.com",
-	"enlace-demo.gdilatam.com",
-
 	// Solo para cmd/testserver. Ver FG-008: debería quedar detrás de un build
 	// tag; no se toca en este cambio.
 	"localhost",
 	"127.0.0.1",
 }
+
+// DominiosPropios son los dominios de GDI: se acepta cualquier subdominio suyo
+// (enlace-arg.gdilatam.com, enlace-dev.gdi.lat). Decisión del
+// 21/12/2026 (GDI-1353D). Hasta la 1.8.1 se listaba un host por ambiente.
+//
+// No es lo mismo que el ".fly.dev" de FG-001: en estos dominios solo GDI puede
+// crear un nombre. El costo asumido es otro: un subdominio nuestro OLVIDADO, que
+// apunte a un servicio dado de baja que otro puede tomar, queda autorizado para
+// firmar. Por eso, al dar de baja un servicio se borra también su registro DNS.
+//
+// Acá NO va ningún dominio donde un tercero pueda registrar un nombre (fly.dev,
+// vercel.app, workers.dev...). TestLosDominiosPropiosSonSoloLosDeGDI lo exige.
+var DominiosPropios = []string{
+	"gdilatam.com",
+	"gdi.lat",
+}
+
+// esSubdominioPropio dice si host está DEBAJO de un dominio de GDI. Compara con
+// el punto incluido: "xgdilatam.com" y "gdilatam.com.evil.net" quedan afuera. El
+// dominio pelado también: ahí vive la web, no un backend.
+//
+// Lo que no es ASCII se rechaza ANTES de pasar a minúsculas: ToLower convierte
+// "İ" (U+0130) en una "i" común, así que "x.gdİlatam.com" se veía como propio
+// mientras el cliente HTTP se conectaba a otro dominio (xn--gdilatam-q0e.com).
+func esSubdominioPropio(host string) bool {
+	for i := 0; i < len(host); i++ {
+		if host[i] >= 0x80 {
+			return false
+		}
+	}
+	host = strings.ToLower(host)
+	for _, d := range DominiosPropios {
+		sub, ok := strings.CutSuffix(host, "."+d)
+		if ok && subdominioRE.MatchString(sub) {
+			return true
+		}
+	}
+	return false
+}
+
+// subdominioRE: una o más etiquetas DNS comunes, separadas por punto.
+var subdominioRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
 
 // hostsDeInstalacion son los que agregó el administrador al instalar, además de
 // los de arriba. Se llenan UNA vez al arrancar, desde donde solo un
@@ -187,6 +191,12 @@ func AgregarHostsAutorizados(hosts []string) []string {
 		if !hostValido(h) {
 			continue
 		}
+		// Un subdominio de GDI ya está autorizado: cuenta como aceptado, para que
+		// el log no diga que quedó afuera, y no hace falta guardarlo.
+		if esSubdominioPropio(h) {
+			aceptados = append(aceptados, h)
+			continue
+		}
 		if yaEsta(h) {
 			continue
 		}
@@ -196,8 +206,8 @@ func AgregarHostsAutorizados(hosts []string) []string {
 	return aceptados
 }
 
-// HostsAutorizados devuelve la lista efectiva: los compilados más los de la
-// instalación. Es lo que el diálogo y el log pueden mostrar.
+// HostsAutorizados devuelve los hosts EXACTOS: los compilados más los de la
+// instalación. Los subdominios de GDI van aparte (DominiosPropios).
 func HostsAutorizados() []string {
 	todos := make([]string, 0, len(HostsPermitidos)+len(hostsDeInstalacion))
 	todos = append(todos, HostsPermitidos...)
@@ -230,8 +240,8 @@ func yaEsta(h string) bool {
 }
 
 // isAllowedServletURL exige HTTPS —o HTTP solo contra local— y que el host esté
-// en la lista: los compilados de arriba más los que agregó el administrador al
-// instalar (hostsDeInstalacion).
+// autorizado: un subdominio de GDI, un compilado o uno de los que agregó el
+// administrador al instalar (hostsDeInstalacion).
 func isAllowedServletURL(u string) bool {
 	parsed, err := url.Parse(u)
 	if err != nil {
@@ -248,8 +258,11 @@ func isAllowedServletURL(u string) bool {
 		return false
 	}
 
-	// Comparación EXACTA: sin sufijos, sin HasSuffix. Un "termina con" es lo
-	// que hacía que cualquier subdominio de un hosting compartido pasara.
+	if esSubdominioPropio(host) {
+		return true
+	}
+
+	// El resto, comparación EXACTA.
 	for _, permitido := range HostsAutorizados() {
 		if host == permitido {
 			return true

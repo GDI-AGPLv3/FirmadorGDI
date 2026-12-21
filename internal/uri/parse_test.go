@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const servlet = "https%3A%2F%2Fgdi-backend-dev.fly.dev%2Fdigital-signature%2Fstorage"
+const servlet = "https%3A%2F%2Fenlace-dev.gdilatam.com%2Fdigital-signature%2Fstorage"
 
 func uriSign() string {
 	return "gdifirma://sign?ver=1_0&fileid=DATAABC&rtservlet=" + servlet +
@@ -119,24 +119,24 @@ func TestServletTieneQueSerHTTPS(t *testing.T) {
 //
 // FG-001: este test ANTES consagraba el agujero. Daba por permitido cualquier
 // cosa bajo ".fly.dev" —hosting compartido, cuenta gratuita, TLS válido— así
-// que protegía justamente lo que había que cerrar. Ahora la lista son hosts
-// completos y el test lo verifica en los dos sentidos.
+// que protegía justamente lo que había que cerrar. Hoy pasan los subdominios de
+// GDI (GDI-1353D) y nada de un hosting compartido.
 func TestSoloSeLeObedeceALosServidoresPropios(t *testing.T) {
 	base := "gdifirma://sign?ver=1_0&fileid=ABC&id=SES1&keystore=PKCS11"
 
-	// Los hosts reales de los cuatro ambientes, escritos completos.
 	permitidos := []string{
-		"https://gdi-backend-dev.fly.dev",
-		"https://demo-backend-prd.fly.dev",
-		"https://aries-backend-prd.fly.dev",
-		"https://arg-backend-prd.fly.dev",
-
-		// GDI-535: el dominio propio de cada ambiente. Es a donde va todo
-		// cuando los cuatro backends dejen de armar el enlace con su fly.dev.
+		// GDI-535: el dominio propio de cada ambiente.
 		"https://enlace-dev.gdilatam.com",
 		"https://enlace-aries.gdilatam.com",
 		"https://enlace-arg.gdilatam.com",
 		"https://enlace-demo.gdilatam.com",
+
+		// GDI-1353D: cualquier subdominio de los dos dominios de GDI.
+		"https://enlace-dev.gdi.lat",
+		"https://enlace-nuevo.gdilatam.com",
+		"https://api.gdilatam.com",
+		"https://api.onprem.gdi.lat",
+		"https://ENLACE-ARG.GdiLatam.com",
 		"http://localhost:8000",
 		"http://127.0.0.1:8000",
 	}
@@ -161,19 +161,43 @@ func TestSoloSeLeObedeceALosServidoresPropios(t *testing.T) {
 		"https://gdi-backend-dev.attacker.fly.dev",
 		"https://cualquiera.fly.dev",
 
-		// Un host propio pero que NO está en la lista tampoco pasa: la política
-		// es host completo, no "termina con gdilatam.com".
-		"https://gdilatam.com",
-		"https://api.gdilatam.com",
-		"https://arg.gdilatam.com",
+		// GDI-918A: los cuatro backends viejos de Fly. Estuvieron permitidos
+		// hasta la 1.8.1; Fly se da de baja y un nombre borrado lo registra
+		// cualquiera, con TLS válido.
+		"https://gdi-backend-dev.fly.dev",
+		"https://demo-backend-prd.fly.dev",
+		"https://aries-backend-prd.fly.dev",
+		"https://arg-backend-prd.fly.dev",
 
-		// El sin-sufijo se dio de baja el 17/09 (DNS y certificado): el nombre
-		// limpio apuntando a DEV confundía. Si vuelve, se agrega a propósito.
-		"https://enlace.gdilatam.com",
+		// El dominio pelado es la web, no un backend.
+		"https://gdilatam.com",
+		"https://gdi.lat",
+
+		// Nombres que se PARECEN a los de GDI.
+		"https://xgdilatam.com",
+		"https://enlace-arg-gdilatam.com",
+		"https://xgdi.lat",
+		"https://gdi.lat.evil.net",
+		"https://enlace-dev.gdi.lat.evil.net",
+		"https://enlace-arg.gdilatam.com@evil.com", // el nombre propio como usuario
+		"https://evil.com#.gdilatam.com",
+		"https://evil.com/.gdi.lat",
+		"https://.gdilatam.com",
+		"https://a..gdi.lat",
+		"https://enlace-arg.gdilatam.com.", // punto final
+		"https://evil.com%2f.gdilatam.com",
+		"https://evil.com%00.gdilatam.com",
+		"http://enlace-dev.gdi.lat", // sin TLS
+
+		// Letras que al pasar a minúsculas se vuelven ASCII: se ven como el
+		// dominio de GDI y el cliente HTTP se conecta a otro.
+		"https://x.gd\u0130latam.com",
+		"https://x.gd%C4%B0latam.com",
+		"https://x.gd\u0130.lat",
+		"https://trac\u212A.gdilatam.com",
 
 		// Prefijo/sufijo pegado a un host que sí está en la lista.
 		"https://enlace-arg.gdilatam.com.evil.net",
-		"https://xenlace-arg.gdilatam.com",
 		"https://enlace-arg.gdilatam.com.br",
 	}
 	for _, servlet := range ajenos {
@@ -185,15 +209,35 @@ func TestSoloSeLeObedeceALosServidoresPropios(t *testing.T) {
 	}
 }
 
-// La lista no puede volver a tener sufijos: un solo "." al principio de una
-// entrada reabre FG-001 entero.
+// Los subdominios se autorizan SOLO por DominiosPropios. En la lista de hosts
+// exactos no puede haber ni sufijos ni comodines.
 func TestLaListaNoTieneSufijos(t *testing.T) {
 	for _, h := range HostsPermitidos {
 		if strings.HasPrefix(h, ".") {
-			t.Errorf("HostsPermitidos tiene un sufijo (%q): se compara host completo, un sufijo autoriza subdominios ajenos (FG-001)", h)
+			t.Errorf("HostsPermitidos tiene un sufijo (%q): los dominios van en DominiosPropios (FG-001)", h)
 		}
 		if strings.Contains(h, "*") {
 			t.Errorf("HostsPermitidos tiene un wildcard (%q)", h)
+		}
+	}
+}
+
+// Cada dominio de esta lista autoriza TODOS sus subdominios. Agregar uno donde
+// un tercero pueda crear nombres (fly.dev, vercel.app) reabre FG-001 entero: por
+// eso está escrita acá de nuevo y cambiarla obliga a tocar este test.
+func TestLosDominiosPropiosSonSoloLosDeGDI(t *testing.T) {
+	if got := strings.Join(DominiosPropios, "|"); got != "gdilatam.com|gdi.lat" {
+		t.Errorf("DominiosPropios = %q: solo van dominios donde únicamente GDI crea nombres", got)
+	}
+}
+
+// GDI-918A: ningún host de hosting compartido en la lista, ni siquiera escrito
+// completo. Un nombre *.fly.dev que se borra lo puede registrar otro, con TLS
+// válido, y el Firmador instalado le obedecería.
+func TestLaListaNoTieneHostsDeFly(t *testing.T) {
+	for _, h := range HostsPermitidos {
+		if strings.HasSuffix(strings.ToLower(h), ".fly.dev") {
+			t.Errorf("HostsPermitidos tiene un host de Fly (%q): Fly se dio de baja (GDI-918A)", h)
 		}
 	}
 }
@@ -226,7 +270,7 @@ func TestElErrorDiceElMotivoReal(t *testing.T) {
 		espera  string
 	}{
 		{"host no autorizado, pero HTTPS", "https://ajeno.example.com", "no está autorizado"},
-		{"host propio de otro ambiente mal escrito", "https://enlace-xxx.gdilatam.com", "no está autorizado"},
+		{"dominio propio mal escrito", "https://enlace-arg.gdilatan.com", "no está autorizado"},
 		{"de verdad no es HTTPS", "http://ajeno.example.com", "debe ser HTTPS"},
 		{"host autorizado pero sin TLS", "http://enlace-arg.gdilatam.com", "debe ser HTTPS"},
 	}
@@ -265,6 +309,7 @@ func TestServidorHostSaleDelLink(t *testing.T) {
 	casos := map[string]string{
 		"https://enlace-arg.gdilatam.com/digital-signature/storage": "enlace-arg.gdilatam.com",
 		"https://enlace-dev.gdilatam.com/digital-signature/storage": "enlace-dev.gdilatam.com",
+		"https://enlace-dev.gdi.lat/digital-signature/storage":      "enlace-dev.gdi.lat",
 		"http://localhost:8000/digital-signature/storage":           "localhost",
 	}
 	for servlet, esperado := range casos {
@@ -331,6 +376,19 @@ func TestLaInstalacionNoPuedeMeterSufijosNiComodines(t *testing.T) {
 		if _, err := Parse(raw); err == nil {
 			t.Errorf("quedó autorizado %q después de intentar meter basura en la lista", servlet)
 		}
+	}
+}
+
+// Quien cargó enlace-dev.gdi.lat al instalar (hacía falta hasta la 1.8.1) no
+// tiene que ver en el log que su servidor quedó afuera por inválido.
+func TestUnSubdominioDeGDICargadoAlInstalarCuentaComoAceptado(t *testing.T) {
+	defer resetHostsDeInstalacion()
+
+	if got := AgregarHostsAutorizados([]string{"enlace-dev.gdi.lat"}); len(got) != 1 {
+		t.Errorf("aceptados = %v, se esperaba enlace-dev.gdi.lat", got)
+	}
+	if len(hostsDeInstalacion) != 0 {
+		t.Errorf("se guardó de más: %v", hostsDeInstalacion)
 	}
 }
 
