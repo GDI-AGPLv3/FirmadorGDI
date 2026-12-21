@@ -72,8 +72,7 @@ func Parse(raw string) (*Params, error) {
 	return p, nil
 }
 
-// HostsPermitidos son los únicos servidores a los que este programa le obedece.
-// Son tres grupos: cualquier subdominio de los dominios de GDI
+// Los únicos servidores a los que este programa le obedece son de tres grupos: cualquier subdominio de los dominios de GDI
 // (DominiosPropios), los hosts exactos de esta lista (local) y los que cargó el
 // administrador al instalar (hostsDeInstalacion).
 //
@@ -120,7 +119,7 @@ var HostsPermitidos = []string{
 }
 
 // DominiosPropios son los dominios de GDI: se acepta cualquier subdominio suyo
-// (enlace-arg.gdilatam.com, enlace-dev.gdi.lat). Lo decidió Santiago el
+// (enlace-arg.gdilatam.com, enlace-dev.gdi.lat). Decisión del
 // 21/12/2026 (GDI-1353D). Hasta la 1.8.1 se listaba un host por ambiente.
 //
 // No es lo mismo que el ".fly.dev" de FG-001: en estos dominios solo GDI puede
@@ -138,7 +137,16 @@ var DominiosPropios = []string{
 // esSubdominioPropio dice si host está DEBAJO de un dominio de GDI. Compara con
 // el punto incluido: "xgdilatam.com" y "gdilatam.com.evil.net" quedan afuera. El
 // dominio pelado también: ahí vive la web, no un backend.
+//
+// Lo que no es ASCII se rechaza ANTES de pasar a minúsculas: ToLower convierte
+// "İ" (U+0130) en una "i" común, así que "x.gdİlatam.com" se veía como propio
+// mientras el cliente HTTP se conectaba a otro dominio (xn--gdilatam-q0e.com).
 func esSubdominioPropio(host string) bool {
+	for i := 0; i < len(host); i++ {
+		if host[i] >= 0x80 {
+			return false
+		}
+	}
 	host = strings.ToLower(host)
 	for _, d := range DominiosPropios {
 		sub, ok := strings.CutSuffix(host, "."+d)
@@ -183,7 +191,13 @@ func AgregarHostsAutorizados(hosts []string) []string {
 		if !hostValido(h) {
 			continue
 		}
-		if esSubdominioPropio(h) || yaEsta(h) {
+		// Un subdominio de GDI ya está autorizado: cuenta como aceptado, para que
+		// el log no diga que quedó afuera, y no hace falta guardarlo.
+		if esSubdominioPropio(h) {
+			aceptados = append(aceptados, h)
+			continue
+		}
+		if yaEsta(h) {
 			continue
 		}
 		hostsDeInstalacion = append(hostsDeInstalacion, h)

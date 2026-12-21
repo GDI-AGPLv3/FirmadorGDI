@@ -189,6 +189,13 @@ func TestSoloSeLeObedeceALosServidoresPropios(t *testing.T) {
 		"https://evil.com%00.gdilatam.com",
 		"http://enlace-dev.gdi.lat", // sin TLS
 
+		// Letras que al pasar a minúsculas se vuelven ASCII: se ven como el
+		// dominio de GDI y el cliente HTTP se conecta a otro.
+		"https://x.gd\u0130latam.com",
+		"https://x.gd%C4%B0latam.com",
+		"https://x.gd\u0130.lat",
+		"https://trac\u212A.gdilatam.com",
+
 		// Prefijo/sufijo pegado a un host que sí está en la lista.
 		"https://enlace-arg.gdilatam.com.evil.net",
 		"https://enlace-arg.gdilatam.com.br",
@@ -369,6 +376,19 @@ func TestLaInstalacionNoPuedeMeterSufijosNiComodines(t *testing.T) {
 		if _, err := Parse(raw); err == nil {
 			t.Errorf("quedó autorizado %q después de intentar meter basura en la lista", servlet)
 		}
+	}
+}
+
+// Quien cargó enlace-dev.gdi.lat al instalar (hacía falta hasta la 1.8.1) no
+// tiene que ver en el log que su servidor quedó afuera por inválido.
+func TestUnSubdominioDeGDICargadoAlInstalarCuentaComoAceptado(t *testing.T) {
+	defer resetHostsDeInstalacion()
+
+	if got := AgregarHostsAutorizados([]string{"enlace-dev.gdi.lat"}); len(got) != 1 {
+		t.Errorf("aceptados = %v, se esperaba enlace-dev.gdi.lat", got)
+	}
+	if len(hostsDeInstalacion) != 0 {
+		t.Errorf("se guardó de más: %v", hostsDeInstalacion)
 	}
 }
 
