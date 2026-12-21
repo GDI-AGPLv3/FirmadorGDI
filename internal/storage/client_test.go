@@ -134,3 +134,42 @@ func TestCadaPedidoDiceQueVersionEs(t *testing.T) {
 		t.Errorf("el GET no mandó la versión: %q", recibidoHeader)
 	}
 }
+
+// Un servidor autorizado que redirige a otro no puede hacer que el programa le
+// hable a ese otro: ni bajar lo que hay que firmar, ni mandarle las firmas.
+func TestNoSeSigueUnaRedireccionAOtroServidor(t *testing.T) {
+	llego := false
+	ajeno := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		llego = true
+		_, _ = w.Write([]byte("OK"))
+	}))
+	defer ajeno.Close()
+
+	for _, codigo := range []int{302, 307} {
+		propio := httptest.NewServer(http.RedirectHandler(ajeno.URL, codigo))
+		if _, err := Get(propio.URL, "ABC"); err == nil {
+			t.Errorf("Get siguió un %d a otro servidor", codigo)
+		}
+		if err := Put(propio.URL, "ABC", "firma"); err == nil {
+			t.Errorf("Put siguió un %d a otro servidor", codigo)
+		}
+		propio.Close()
+	}
+	if llego {
+		t.Error("el servidor ajeno recibió un pedido")
+	}
+}
+
+func TestLaRedireccionAlMismoServidorSigueAndando(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/nuevo" {
+			http.Redirect(w, r, "/nuevo", http.StatusTemporaryRedirect)
+			return
+		}
+		_, _ = w.Write([]byte("OK"))
+	}))
+	defer s.Close()
+	if err := Put(s.URL+"/viejo", "ABC", "firma"); err != nil {
+		t.Errorf("cortó una redirección dentro del mismo servidor: %v", err)
+	}
+}
