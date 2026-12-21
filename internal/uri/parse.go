@@ -119,26 +119,15 @@ func Parse(raw string) (*Params, error) {
 // un archivo de configuración local volvería a abrir la puerta, porque quien
 // puede escribir ese archivo puede autorizarse a sí mismo.
 var HostsPermitidos = []string{
-	// DEV — es el default de AUTOFIRMA_STORAGE_URL en el backend cuando la
-	// variable no está seteada, que es el caso de gdi-backend-dev.
-	"gdi-backend-dev.fly.dev",
-
-	// PRD — TRANSITORIOS. Están acá porque hoy los tres backends de producción
-	// arman la URI con su propio *.fly.dev: se leyó de las apps y vale
-	// https://demo-backend-prd.fly.dev/digital-signature/storage (idem ARIES;
-	// ARG no se pudo leer y va por el mismo patrón). No tienen dominio propio:
-	// `fly certs list` no devuelve ninguno para los tres.
-	//
-	// El objetivo es que PRD se sirva por *.gdilatam.com y que estas tres
-	// líneas se borren. Eso NO se puede hacer desde acá: primero hay que emitir
-	// el certificado de cada backend y cambiar su AUTOFIRMA_STORAGE_URL —
-	// borrarlas antes deja a ARIES, DEMO y ARG sin firma con token. Ver GDI-535.
-	"demo-backend-prd.fly.dev",
-	"aries-backend-prd.fly.dev",
-	"arg-backend-prd.fly.dev",
+	// Ya no hay ningún *.fly.dev (GDI-918A, 1.8.2). Hasta la 1.8.1 estaban los
+	// cuatro backends viejos de Fly (gdi-backend-dev, demo-, aries- y
+	// arg-backend-prd). Desde D-195A (11/11/2026) los ambientes corren en las
+	// VMs de Oracle y firman por los enlace-* de abajo; Fly quedó apagado y se
+	// va a dar de baja. Un nombre *.fly.dev borrado lo puede registrar
+	// cualquiera, con TLS válido: dejarlo en la lista era volver a FG-001.
 
 	// Los dominios propios, uno por ambiente (GDI-535, 17-18/09/2026). Cada uno
-	// tiene su certificado emitido en Fly y su backend detrás; el `enlace.`
+	// apunta al backend de su ambiente; el `enlace.`
 	// sin sufijo que estaba acá en la 1.4.3 se dio de baja (DNS y certificado)
 	// porque el nombre limpio apuntando a DEV confundía.
 	//
