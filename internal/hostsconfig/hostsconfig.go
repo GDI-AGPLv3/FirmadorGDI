@@ -3,7 +3,7 @@
 //
 // ── Para qué existe ─────────────────────────────────────────────────────────
 //
-// El binario trae compilados los hosts de GDI (los cuatro `enlace-*`). Una
+// El binario trae compilados los dominios de GDI (gdilatam.com y gdi.lat). Una
 // instalación on-premise firma contra el servidor del municipio
 // (`api.su-municipio.gob.ar`), que no puede estar en esa lista: no lo conocemos
 // al compilar, y hacer una release por cliente no escala.

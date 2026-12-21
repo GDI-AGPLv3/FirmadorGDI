@@ -57,6 +57,7 @@ Chrome  →  gdifirma://sign?...  →  FirmadorGDI.exe
 | macOS — instalador `.pkg`, binario universal (Apple Silicon + Intel) | 🟡 1.8.0 — sin validar con un token real |
 | Servidor propio cargado al instalar, leído en Windows de 64 bits (el MSI de 32 lo deja en `WOW6432Node`) | ✅ 1.8.1 |
 | Sin hosts `*.fly.dev` en la lista de servidores permitidos (Fly dado de baja) | 🟡 1.8.2 — sin publicar |
+| Acepta cualquier subdominio de `gdilatam.com` y `gdi.lat`; no sigue redirecciones a otro servidor | 🟡 1.8.2 — sin publicar |
 | Firma de Apple (Developer ID + notarización) | ❌ Pendiente: hace falta cuenta de Apple Developer |
 
 ## Compatibilidad
